@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AirSketch</title>
+<style>
+:root{--bg:#100b24;--panel:#1b1438;--line:#362a66;--text:#f3f0ff;--mute:#aaa0d0;--glow:#8b6cff;--pink:#ff5fa2}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(900px 500px at 15% -10%,#3b2285,transparent),var(--bg);color:var(--text);font:16px/1.5 ui-rounded,"Nunito",system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:24px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between}
+h1{margin:0;font-size:clamp(2.2rem,5vw,3.4rem);letter-spacing:-.03em;text-shadow:0 0 18px var(--glow),0 0 50px var(--glow)}
+header div,.hint{color:var(--mute)}
+.stage{position:relative;aspect-ratio:4/3;background:#090617;border:1px solid var(--line);border-radius:24px;overflow:hidden;touch-action:none;box-shadow:0 0 60px #8b6cff33}
+.stage>*{position:absolute;inset:0;width:100%;height:100%}video{object-fit:fill;transform:scaleX(-1);opacity:.4}
+#empty{display:grid;place-content:center;text-align:center;padding:20px;pointer-events:none;font-size:1.3rem;color:var(--mute)}#empty[hidden]{display:none}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
+button{font:inherit;font-weight:700;padding:10px 18px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer;transition:transform .12s,box-shadow .12s}
+button:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 6px 20px #8b6cff55}button:focus-visible{outline:3px solid #fff}button:disabled{opacity:.45;cursor:wait}
+button.ai{background:linear-gradient(100deg,var(--glow),var(--pink));border:0;color:#140a2e}
+.dot{width:32px;height:32px;padding:0;background:var(--c);border:3px solid var(--bg)}.dot[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 16px var(--c)}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:22px}
+#target{margin:0 0 16px;padding:12px 16px;border-radius:14px;background:#0004;color:#ffd166;font-weight:700}
+h2{font-size:1.8rem;line-height:1.15;margin:0 0 8px}li{margin:6px 0}
+.busy h2{animation:pulse 1s infinite alternate}@keyframes pulse{to{opacity:.35}}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);padding:14px}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<header><h1>AirSketch</h1><div>Pinch your thumb and index finger to draw in the air, or use your mouse. Then ask the AI.</div></header>
+<section>
+  <div class="stage"><video id="video" playsinline muted></video><canvas id="ink" width="640" height="480"></canvas><div id="empty"><div>✨ Pinch to paint in the air<br><small>or drag here with your mouse</small></div></div><canvas id="cursor" width="640" height="480"></canvas></div>
+  <div class="row"><button class="dot" style="--c:#ffd166" data-c="#ffd166" aria-label="Gold brush" aria-pressed="true"></button><button class="dot" style="--c:#ff5fa2" data-c="#ff5fa2" aria-label="Pink brush" aria-pressed="false"></button><button class="dot" style="--c:#4deeea" data-c="#4deeea" aria-label="Aqua brush" aria-pressed="false"></button><button class="dot" style="--c:#8cff66" data-c="#8cff66" aria-label="Lime brush" aria-pressed="false"></button><button class="dot" style="--c:#ffffff" data-c="#ffffff" aria-label="White brush" aria-pressed="false"></button></div>
+  <div class="row"><button id="cam">Start camera</button><button id="undo">Undo</button><button id="clear">Clear</button><button id="save">Save image</button></div>
+  <div class="row"><button class="ai" data-mode="guess">Guess my drawing</button><button class="ai" data-mode="learn">Teach me about it</button><button class="ai" data-mode="story">Tell a story</button></div>
+  <div class="row"><button id="new">New challenge</button><button class="ai" data-mode="score">Score my challenge</button></div>
+</section>
+<aside aria-live="polite"><p id="target">No challenge yet.</p><h2 id="title">Draw something</h2><p id="text">The AI’s answer appears here.</p><ul id="items"></ul><button id="speak">Read it aloud</button><p class="hint">Shortcuts: Ctrl+Z undo, G guess.</p></aside>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const ink = $('ink').getContext('2d'), cur = $('cursor').getContext('2d'), video = $('video');
+let strokes = [], stroke = null, target = '', color = '#ffd166';
+
+function render() {
+  ink.clearRect(0, 0, 640, 480); $('empty').hidden = strokes.length > 0;
+  ink.lineWidth = 7; ink.lineCap = ink.lineJoin = 'round';
+  for (const s of strokes) { ink.strokeStyle = ink.shadowColor = s.color; ink.shadowBlur = 14; ink.beginPath(); ink.moveTo(...s[0]); s.forEach(p => ink.lineTo(...p)); ink.stroke(); }
+}
+function draw(point, down) {
+  if (!down) return stroke = null;
+  if (!stroke) { strokes.push(stroke = []); stroke.color = color; }
+  stroke.push(point); render();
+}
+const pos = e => { const r = e.currentTarget.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 640, (e.clientY - r.top) / r.height * 480]; };
+const pad = $('cursor');
+pad.onpointerdown = e => { pad.setPointerCapture(e.pointerId); draw(pos(e), true); };
+pad.onpointermove = e => { if (e.buttons) draw(pos(e), true); };
+pad.onpointerup = pad.onpointercancel = () => draw(null, false);
+
+$('undo').onclick = () => { strokes.pop(); stroke = null; render(); };
+$('clear').onclick = () => { strokes = []; stroke = null; render(); };
+
+function picture() {
+  const c = document.createElement('canvas'); c.width = 640; c.height = 480;
+  const x = c.getContext('2d'); x.fillStyle = '#100b24'; x.fillRect(0, 0, 640, 480); x.drawImage($('ink'), 0, 0);
+  return c.toDataURL('image/png');
+}
+$('save').onclick = () => Object.assign(document.createElement('a'), { href: picture(), download: 'airsketch.png' }).click();
+
+document.querySelectorAll('.dot').forEach(d => d.onclick = () => {
+  color = d.dataset.c; stroke = null;
+  document.querySelectorAll('.dot').forEach(x => x.setAttribute('aria-pressed', x === d));
+});
+$('speak').onclick = () => { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance($('title').textContent + '. ' + $('text').textContent)); };
+addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('undo').click(); }
+  else if (e.key === 'g' && !e.ctrlKey && !e.metaKey) document.querySelector('[data-mode=guess]').click();
+});
+
+const words = ['cat', 'house', 'tree', 'bicycle', 'fish', 'sun', 'car', 'flower', 'umbrella', 'star'];
+$('new').onclick = () => { $('clear').click(); target = words[Math.random() * words.length | 0]; $('target').textContent = 'Challenge: draw ' + (/^[aeiou]/.test(target) ? 'an ' : 'a ') + target; };
+
+function show(title, text, items = []) {
+  $('title').textContent = title; $('text').textContent = text;
+  $('items').replaceChildren(...items.map(i => Object.assign(document.createElement('li'), { textContent: i })));
+}
+const aiButtons = document.querySelectorAll('[data-mode]');
+aiButtons.forEach(b => b.onclick = async () => {
+  if (!strokes.length) return show('Nothing to read', 'Draw something first.');
+  if (b.dataset.mode === 'score' && !target) return show('No challenge yet', 'Press New challenge first.');
+  aiButtons.forEach(x => x.disabled = true); show('Looking…', ''); document.querySelector('aside').classList.add('busy');
+  try {
+    const r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: b.dataset.mode, target, image: picture().split(',')[1] }) });
+    const d = await r.json().catch(() => ({ error: 'The AI took too long. Try again.' }));
+    if (!r.ok) throw new Error(d.error);
+    show(d.title, d.text, d.items);
+  } catch (e) { show('That didn’t work', e.message); }
+  aiButtons.forEach(x => x.disabled = false); document.querySelector('aside').classList.remove('busy');
+});
+
+$('cam').onclick = async () => {
+  $('cam').disabled = true; $('cam').textContent = 'Loading…';
+  try {
+    const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const { FilesetResolver, HandLandmarker } = await import(base + '/vision_bundle.mjs');
+    const hands = await HandLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(base + '/wasm'), {
+      baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' },
+      runningMode: 'VIDEO', numHands: 1 });
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    await video.play();
+    $('cam').textContent = 'Camera on';
+    let last = -1, pinching = false;
+    (function loop() {
+      if (video.currentTime !== last) {
+        last = video.currentTime;
+        const h = hands.detectForVideo(video, performance.now()).landmarks[0];
+        cur.clearRect(0, 0, 640, 480);
+        if (h) {
+          const p = [(1 - h[8].x) * 640, h[8].y * 480];
+          const size = Math.hypot(h[0].x - h[9].x, h[0].y - h[9].y);
+          const gap = Math.hypot(h[4].x - h[8].x, h[4].y - h[8].y) / size;
+          const was = pinching; pinching = gap < (was ? 0.45 : 0.3);
+          if (pinching || was) draw(p, pinching);
+          cur.beginPath(); cur.arc(...p, 9, 0, 7); cur.strokeStyle = pinching ? color : '#fff'; cur.lineWidth = 3; cur.stroke();
+        } else if (pinching) { pinching = false; draw(null, false); }
+      }
+      requestAnimationFrame(loop);
+    })();
+  } catch (e) {
+    show('Camera didn’t start', e.message + '. You can still draw with the mouse.');
+    $('cam').disabled = false; $('cam').textContent = 'Start camera';
+  }
+};
+</script></body></html>
