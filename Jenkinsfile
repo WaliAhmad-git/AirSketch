@@ -4,7 +4,7 @@ pipeline {
   environment {
     DOCKERHUB = credentials('dockerhub')
     HOOK = credentials('azure-webhook')
-    APP_HOST = 'CHANGE-ME.azurewebsites.net'
+    APP_HOST = 'airsketch-e9a6d2gqahh5crcf.denmarkeast-01.azurewebsites.net'
     IMAGE = "${DOCKERHUB_USR}/airsketch"
   }
   stages {
