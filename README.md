@@ -17,6 +17,13 @@ Optional: set `GEMINI_MODEL` if the default model is unavailable to your key.
 - Deployments: Web App > Deployment Center > Logs.
 - Health check: Web App > Health check, path `/health`.
 
+## Monitoring
+- Availability: `/health` returns the app status and deployed version.
+- Live logs: Azure Portal > Web App `airsketch` > Log stream.
+- Performance: Web App > Metrics (requests, response time, HTTP 5xx).
+- Deployments: Web App > Deployment Center > Logs.
+- Health check: Web App > Health check, path `/health`.
+
 ## How it works
 Webcam → MediaPipe hand tracking → drawing on canvas → PNG → `/api/ai` (serverless, holds the key) → Gemini → answer.
 
