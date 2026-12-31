@@ -1,4 +1,4 @@
-# AirSketch
+# AirSketch: AI Air Drawing App
 Draw in the air with your finger; Gemini guesses, teaches, tells a story, or scores it.
 
 ## Deploy
@@ -19,3 +19,8 @@ Problem: drawing apps need touch or a mouse, and early learning can feel passive
 Solution: hand tracking with MediaPipe plus Gemini for understanding the drawing.
 Features: air drawing, AI guessing, learning facts, stories, and a scored drawing challenge.
 Try it: <your link>
+
+## Run with Docker
+    docker build -t airsketch .
+    docker run -p 3000:3000 -e GEMINI_API_KEYS=yourkey airsketch
+Open http://localhost:3000
